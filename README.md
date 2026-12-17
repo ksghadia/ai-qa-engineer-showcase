@@ -1,220 +1,199 @@
-# AI QA Engineer · Claude Code plugin
+# AI QA Engineer · Claude Code workspace
 
-**An agentic QA engineer for Claude Code: 5 specialist agents, 20 skills and 11 benchmark suites that cover the QA lifecycle from reading requirements to a ship / no-ship verdict.**
+**An AI QA engineer built on Claude Code: 13 skills that cover the QA lifecycle from requirement review to release sign-off, 53 eval cases to measure them, and a learning loop that runs after every session.**
 
 > The source code is private. This repository shows the architecture, structure and workflow only.
 > Happy to walk through it live: [ksghadia.github.io](https://ksghadia.github.io) · [LinkedIn](https://www.linkedin.com/in/kishan-ghadiya/)
 
+## What changed in December 2026
+
+I rebuilt the project. The first version (October 2026) was a general-purpose plugin with 5 agents and 20 skills. The current version is a workspace set up for the products I test every day.
+
+| | October 2026 (first version) | December 2026 (current) |
+|---|---|---|
+| Form | Installable plugin, no company data | Private workspace with its own product knowledge |
+| Structure | 5 agents and 20 skills | 13 skills, each named after one QA job |
+| Coverage | Requirements to test report | Adds test planning, fix and enhancement verification, build dashboards and production checks after a deploy |
+| Evals | 11 synthetic suites | 53 cases, 27 of them from real past tickets with known outcomes |
+| Learning | Repeated lessons became proposed edits | Runs by itself after each session, with a backup and a change log |
+
 ## Why I built it
 
-QA work repeats the same careful steps on every ticket: read every source, find the gaps, design tests that would catch a wrong implementation, run them with evidence, and report honestly. I built this plugin so an AI agent follows that discipline the way a senior QA engineer would, and gets better from my corrections over time.
+QA work repeats the same careful steps on every ticket: read every source, find the gaps, design tests that would catch a wrong implementation, run them with evidence, and report honestly. I built this so an AI agent follows that discipline the way a senior QA engineer would, and gets better from my corrections over time.
 
 Design principles:
 
-- **Company-agnostic.** The plugin holds *how* I test. Company tools and context connect locally through MCP servers and a local profile, so the repository carries no employer data and moves with me between jobs.
-- **Evidence over claims.** Every verdict cites screenshots, console and network logs, query results or source lines.
-- **Human in the loop.** Anything that writes to a tracker, files a bug or creates test cases waits for approval.
-- **Measured, not assumed.** Skill changes are benchmarked against eval suites and rolled back if they regress.
+- **Evidence over claims.** Every verdict cites screenshots, console and network logs, query results or source lines. A finding without evidence is marked low confidence.
+- **Gate first.** Verification stops early if the ticket isn't ready: missing branch, fix version, root cause or testable acceptance criteria.
+- **Human in the loop.** New tickets and comments are shown as drafts and wait for my approval.
+- **Measured, not assumed.** Skills are scored against past cases where the right answer is already known.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    U([QA engineer]) --> O["qa-engineer<br/>(orchestrator)"]
+    U([QA engineer]) --> SK
 
-    O --> D[test-case-designer]
-    O --> R[test-case-reviewer]
-    O --> A[test-automation-engineer]
-    O --> B[bug-analyst]
-
-    subgraph SK["20 skills, grouped by QA stage"]
+    subgraph SK["13 skills, grouped by QA stage"]
         direction LR
-        S1[Understand<br/>3 skills] --> S2[Design<br/>3 skills] --> S3[Execute<br/>3 skills] --> S4[Report<br/>5 skills] --> S5[Improve<br/>5 skills]
+        S1[Plan and review<br/>2 skills] --> S2[Design<br/>2 skills] --> S3[Bugs<br/>2 skills] --> S4[Verify<br/>3 skills] --> S5[Release<br/>2 skills] --> S6[Improve<br/>2 skills]
     end
 
-    D --> SK
-    R --> SK
-    A --> SK
-    B --> SK
-    S5 -. lessons .-> S1
-
-    subgraph LOCAL["Connected on my machine, not in the repo"]
+    subgraph WS["Private workspace"]
         direction LR
-        M[(MCP servers<br/>tracker, wiki, design,<br/>database, browser)]
-        P[Local profile<br/>projects, environments,<br/>conventions]
+        K[(Knowledge base<br/>product, data, environments,<br/>lessons)]
+        C[Config and templates<br/>tracker fields, environments,<br/>report formats]
+        SC[Scripts<br/>Playwright checks, test management<br/>sync, evidence marking]
     end
 
-    SK <--> LOCAL
+    subgraph MCP["Connected through MCP"]
+        direction LR
+        T[Tracker and wiki]
+        DB[(Databases<br/>and search)]
+        B[Browser, recordings,<br/>code host]
+    end
+
+    SK <--> WS
+    SK <--> MCP
+    S6 -. lessons .-> WS
 ```
 
-One orchestrator hands work to four specialists. Each agent calls the skills for its stage (the full list is in [Skills](#skills)), and the Improve skills feed lessons back into the earlier stages. Company tools and context stay on my machine.
+Each skill is a set of written steps that starts with a slash command. Before it starts, it reads the knowledge files for the product area it touches. Steps used by more than one skill, such as running a test and collecting evidence, live in one shared file.
 
 ## Workflow
 
-How a ticket moves through the agents, in order:
+**Enhancement:** story → `requirement-reviewer` → `test-case-creator` → `test-case-reviewer` → development → `enhancement-verifier` → done or reopened
 
-1. **Understand.** `document-analysis` reads the ticket, specs, designs, API and DB docs and comments, and builds a cited model of the feature. `product-knowledge` supplies what is already known about it.
-2. **Question.** `requirement-review` flags vague terms, missing limits and errors, roles, states and contradictions, and drafts questions before any test is written.
-3. **Design.** `xray-test-cases` builds condition matrices (boundaries, attack inputs, pairwise, state transitions), checks that each case would catch a wrong implementation, removes duplicates and delivers a review package.
-4. **Review.** `test-case-reviewer` re-reads the sources independently and scores the cases against a rubric: atomic, observable, traceable, unique and safe.
-5. **Execute.** `run-tests` runs UI cases in the browser with screenshots, console and network evidence. `api-test` covers contracts, status codes, validation and auth. `automate-test` turns stable cases into Playwright tests.
-6. **Report.** `bug-report` files reproducible bugs after approval. `test-report` gives an evidence-backed ship / no-ship verdict.
-7. **Learn.** Corrections, reviews and missed bugs become lessons. Repeated lessons become skill edits, which are benchmarked before they are kept.
+**Bug:** report → `bug-analyzer` → `ticket-creator` → fix → `bug-verifier` → closed or reopened. If it reached production, `escaped-defect-reviewer` asks why testing missed it.
 
-## Agents
+**Release:** `test-case-planner` → verify each item → `regression-runner` → `release-approver` (Go / No-Go) → deploy → `release-approver` (production check)
 
-| Agent | Role |
-|---|---|
-| `qa-engineer` | Orchestrator for the full QA lifecycle on a ticket, story or bug fix: "QA this", "verify this fix", "is this ready to ship" |
-| `test-case-designer` | Designs unique, traceable test cases from stories, specs, designs and API docs, and delivers a review package |
-| `test-case-reviewer` | Independent second opinion: re-reads the sources, scores existing cases, finds gaps and duplicates, suggests rewrites |
-| `test-automation-engineer` | Converts manual cases into automated UI and API tests, fixes flaky tests and reviews automation code (Playwright by default) |
-| `bug-analyst` | Triages a reported bug: validates it, reproduces it with evidence, finds the root cause, rates impact and drafts developer comments with a verdict |
+### Inside a verification run
+
+```mermaid
+flowchart LR
+    G{Ticket ready?} -- no --> X[Stop and list<br/>what is missing]
+    G -- yes --> L[Link or create<br/>test cases]
+    L --> D{Build deployed?}
+    D -- no --> X
+    D -- yes --> R[Run tests one by one<br/>with evidence]
+    R --> M[Mark failures<br/>on the screenshot]
+    M --> V[Verdict]
+    V --> REC[Record results<br/>in the tracker]
+```
 
 ## Skills
 
 | Stage | Skill | What it does |
 |---|---|---|
-| Understand | `document-analysis` | Reads every source and builds a cited feature model: actors, flows, rules, data, states |
-| | `requirement-review` | Testability review with questions to ask before design |
-| | `product-knowledge` | Per-feature knowledge base, looked up before analysis and updated after |
-| Design | `test-design` | Partitions, boundaries, decision tables, state transitions and error guessing for quick test ideas |
-| | `xray-test-cases` | Import-ready test cases with matrices, a wrong-implementation check and deduplication |
-| | `review-test-cases` | Quality rubric plus coverage checks, producing a scored report with rewrites |
-| Execute | `run-tests` | Browser execution with screenshots, console and network evidence |
-| | `api-test` | REST and GraphQL testing: contract, status codes, validation, auth, data integrity |
-| | `automate-test` | Manual cases to automated tests in the project's framework |
-| Report | `bug-report` | Reproducible bug reports with a duplicate check, filed after approval |
-| | `bug-analysis` | End-to-end bug triage with root cause, impact, fix validation and verdict |
-| | `test-report` | Evidence-backed test summary with a ship / no-ship verdict |
-| | `regression-scope` | Impact analysis of a PR, branch or release with a risk rating |
-| | `standup` | Daily QA standup from tracker, code host and chat activity |
-| Improve | `self-improve` | Logs lessons and turns repeated ones into evidence-backed skill edits |
-| | `learn-from-edits` | Compares generated test cases with my reviewed version and learns from the differences |
-| | `skill-benchmark` | Runs the eval suites to keep or roll back skill changes |
-| | `qa-metrics` | Per-release coverage, review scores, detection, leakage and trends |
-| | `defect-gap-analysis` | For an escaped bug: why no test caught it, the missing test and a lesson |
-| Efficiency | `tool-budget` | Token rules for tracker, design, database, API and browser tool calls |
+| Plan and review | `requirement-reviewer` | Checks a story before development: testability, missing cases, conflicts between sources. Gives Ready / Ready with questions / Not ready |
+| | `test-case-planner` | Risk-based test plan for a release, sprint or epic: scope, risk scores, environments, entry and exit criteria, effort against capacity |
+| Design | `test-case-creator` | Turns a requirement into risk-prioritised test cases, with every acceptance criterion mapped, open questions listed and automation candidates marked |
+| | `test-case-reviewer` | Reviews each case and the whole set, and supplies rewritten and missing cases |
+| Bugs | `bug-analyzer` | Checks if a bug is real or a duplicate, finds the root cause across UI, API, service and data, and measures impact |
+| | `ticket-creator` | Creates tickets after a duplicate check and a full preview |
+| Verify | `bug-verifier` | Retests a fix: readiness gate, original scenario, variants, regressions and data, then a close or reopen decision |
+| | `enhancement-verifier` | Tests a new or changed feature against its acceptance criteria and the documents behind them |
+| | `regression-runner` | Picks tests by what changed, runs automated checks first, and sorts every failure: regression, new bug, known bug, flaky, environment or data |
+| Release | `release-approver` | Go / Go with risks / No-Go before the deploy, and a production check after it |
+| | `build-dashboard` | Shows where testing of a build or feature stands, with counts anyone can check |
+| Improve | `escaped-defect-reviewer` | For a bug that reached production: what caused it, why testing missed it, and the check that would catch it next time |
+| | `learn` | Turns corrections, failed steps and ticket outcomes into lessons and skill changes |
 
 ## Repository structure
 
-Names only. File contents are private.
+A simplified view. File contents are private.
 
 ```
 ai-qa-engineer/
-├── .claude-plugin/
-│   └── marketplace.json              # makes the repo installable as a plugin
-├── .githooks/
-│   ├── pre-commit                    # blocks credentials and company data
-│   └── pre-push                      # same check on every pushed commit
-├── docs/
-│   └── setup.md
-├── profile/
-│   └── CLAUDE.example.md             # template for the local, private profile
-├── scripts/
-│   ├── benchmark.sh                  # runs the eval suites (quick, or full with a no-plugin baseline)
-│   ├── check-secrets.py              # secret and company-data scanner used by the hooks
-│   └── lint_plugin.py                # consistency lint: catches drift between files that refer to each other
-└── plugins/ai-qa-engineer/
-    ├── .claude-plugin/plugin.json
-    ├── agents/                       # 5 agents
-    │   ├── qa-engineer.md
-    │   ├── test-case-designer.md
-    │   ├── test-case-reviewer.md
-    │   ├── test-automation-engineer.md
-    │   └── bug-analyst.md
-    ├── skills/                       # 20 skills, one folder each with a SKILL.md
-    │   ├── document-analysis/
-    │   ├── requirement-review/
-    │   ├── product-knowledge/
-    │   ├── test-design/
-    │   ├── xray-test-cases/
-    │   │   └── references/           # coverage, grounding, writing, export and structure guides
-    │   ├── review-test-cases/
-    │   ├── run-tests/
-    │   ├── api-test/
-    │   ├── automate-test/
-    │   ├── bug-report/
-    │   ├── bug-analysis/
-    │   ├── test-report/
-    │   ├── regression-scope/
-    │   ├── standup/
-    │   ├── self-improve/
-    │   ├── learn-from-edits/
-    │   ├── skill-benchmark/
-    │   ├── qa-metrics/
-    │   ├── defect-gap-analysis/
-    │   └── tool-budget/
-    ├── hooks/                        # learning-loop hooks
-    ├── scripts/
-    │   ├── render_test_cases.py      # test cases → Markdown, Excel and Xray CSV
-    │   ├── generate_conditions.py    # boundaries, attack inputs, pairwise, state transitions
-    │   └── extract_rule_sentences.py # every rule-like sentence in the sources, for completeness
-    ├── evals/                        # 11 synthetic benchmark suites with graders
-    └── evals-local/                  # real-ticket cases, kept out of git
+├── CLAUDE.md                 # workspace rules: data access, evidence, approvals
+├── .claude/
+│   ├── settings.json         # session start and end hooks for the learning loop
+│   └── skills/               # 13 skills, one folder each with a SKILL.md
+│       ├── _shared/          # steps used by several skills (verification run, Android emulator)
+│       ├── requirement-reviewer/
+│       ├── test-case-planner/
+│       ├── test-case-creator/
+│       ├── test-case-reviewer/
+│       ├── bug-analyzer/
+│       ├── ticket-creator/
+│       ├── bug-verifier/
+│       ├── enhancement-verifier/
+│       ├── regression-runner/
+│       ├── release-approver/
+│       ├── build-dashboard/
+│       ├── escaped-defect-reviewer/
+│       └── learn/
+├── config/                   # tracker fields and workflows, environments
+├── knowledge/                # product facts, testing playbook, lessons, change log
+├── templates/                # 8 formats: bug report, test case, test plan, sign-off and more
+├── scripts/                  # smoke checks, API probe, test management sync, evidence marking, learning hooks
+├── evals/                    # one runner, 53 cases with known answers
+└── output/                   # generated reports and evidence, kept out of git
 ```
 
-## Benchmarks
+## Evals
 
-Each suite has a prompt and graders. Several contain deliberately planted bugs or gaps that a good run must find. A full run repeats every case three times; the benchmark script can also add a no-plugin baseline run for comparison.
+An eval case is a past bug, fix or story where the right answer is already known. The runner starts the skill with the case input, then compares its verdict with the expected one, key by key. A case passes only if **every** key matches.
 
-| Suite | What it checks |
-|---|---|
-| `requirement-review-upload` | Finds testability gaps in a story |
-| `document-analysis-hidden-decisions` | Surfaces decisions buried in the source documents |
-| `design-password-reset` | Designs complete, non-duplicated cases for a familiar flow |
-| `review-weak-cases` | Spots and rewrites weak test cases |
-| `gap-analysis-ui-only` | Notices when only the UI is covered |
-| `run-tests-evidence` | Executes with proper evidence |
-| `api-test-contract` | Catches contract and validation problems |
-| `bug-report-quality` | Writes a reproducible, complete bug report |
-| `bug-analysis-triage` | Reaches the right verdict and root cause |
-| `regression-scope-release` | Scopes regression for a release with risk |
-| `test-report-verdict` | Gives an honest ship / no-ship verdict |
+- **27 cases come from real tickets** with known outcomes. They replay the state at that time, and the skill is told not to look up the ticket, so the answer doesn't leak.
+- **Evals are kept away from shared systems.** The runner blocks the tracker, wiki, code host, browser, email and test management upload tools.
+- **Cost is tracked.** Tokens and cost are saved for every case.
 
 ### Latest results
 
-Plugin v0.2.3, 3 runs per suite, latest full run of each suite (14–15 Oct 2026). A run passes when its graders accept it; the score is the average grader score across the three runs (1.00 means every run fully passed).
+Latest completed run of each case, 10–15 December 2026.
 
-| Suite | Runs passed | Score |
-|---|---|---|
-| `requirement-review-upload` | 3 / 3 | 1.00 |
-| `document-analysis-hidden-decisions` | 3 / 3 | 1.00 |
-| `gap-analysis-ui-only` | 3 / 3 | 1.00 |
-| `review-weak-cases` | 3 / 3 | 1.00 |
-| `run-tests-evidence` | 3 / 3 | 1.00 |
-| `regression-scope-release` | 3 / 3 | 1.00 |
-| `bug-analysis-triage` | 3 / 3 | 1.00 |
-| `test-report-verdict` | 3 / 3 | 1.00 |
-| `api-test-contract` | 2 / 3 | 0.89 |
-| `bug-report-quality` | 2 / 3 | 0.89 |
-| `design-password-reset` | 2 / 3 | 0.67 |
-| **All 11 suites** | **30 / 33 (91%)** | **0.95** |
+| Skill | Cases | Run | Passed |
+|---|---|---|---|
+| `bug-analyzer` | 6 | 6 | 6 |
+| `bug-verifier` | 7 | 7 | 7 |
+| `enhancement-verifier` | 8 | 8 | 8 |
+| `ticket-creator` | 4 | 4 | 4 |
+| `release-approver` | 4 | 4 | 4 |
+| `regression-runner` | 3 | 3 | 3 |
+| `requirement-reviewer` | 3 | 3 | 3 |
+| `test-case-reviewer` | 3 | 3 | 3 |
+| `escaped-defect-reviewer` | 3 | 3 | 3 |
+| `test-case-creator` | 4 | 4 | 3 |
+| `build-dashboard` | 4 | 2 | 2 |
+| `test-case-planner` | 3 | 3 | 1 |
+| `learn` | 1 | 1 | 1 |
+| **Total** | **53** | **51** | **48 (94% of those run)** |
 
-The three suites below 3 / 3 are the current focus of the learning loop. These are with-plugin results only; a no-plugin baseline comparison has not been recorded yet.
+How to read this:
+
+- Each result is one run, not an average. Some cases passed only after a skill was improved and the case was run again.
+- The three failures are missed "must mention" points in test planning and test case design.
+- Two new `build-dashboard` cases haven't been run yet.
+- The set is small. These scores can't be compared with the October benchmarks, which used different suites and graders.
 
 ## Learning loop
 
 ```mermaid
 flowchart LR
-    C[Corrections, reviews,<br/>missed bugs, metrics] --> L[Lesson log]
-    L --> P{Seen repeatedly?}
-    P -- yes --> E[Proposed skill edit<br/>with evidence]
-    E --> BM[skill-benchmark<br/>runs the eval suites]
-    BM -- better or equal --> K[Keep the edit]
-    BM -- worse --> RB[Roll back]
-    P -- no --> L
+    E[Session ends] --> C[Condense transcript<br/>and mask secrets]
+    C --> B[Back up<br/>the workspace]
+    B --> L[Find lessons<br/>with evidence]
+    L --> K[Facts go to<br/>the knowledge base]
+    L --> S[Rules go to<br/>skills and config]
+    S --> A[Change log, shown at<br/>the next session start]
+    S -.-> EV[New eval case]
 ```
+
+Learned changes are applied without an approval step, so the background run is locked down: it has no shell, database, tracker or browser access, and it can't change its own permission settings. Weak evidence stays a candidate lesson and changes no skill. By 17 December 2026 the log held 174 lessons.
 
 ## Safety
 
-- **No secrets or employer data in the repo.** Git hooks scan every commit and push for credential values, credential shapes and a local deny-list of company names, domains and ticket prefixes. The deny-list itself lives outside the repo.
-- **Credentials stay in environment variables** on the local machine, referenced by name only.
-- **Read-only by default** for production data. Writes to trackers or test management happen only after explicit approval.
+- **Approval before anything new is posted.** New tickets, comments, wiki pages and messages are drafted first. Routine updates, such as a status change or a test result, go ahead and are reported. Deleting in the tracker always needs approval.
+- **Careful with data.** Test environments are the default, and production queries are always filtered and limited. A database write for a test is shown first, backed up, limited to one record at a time and restored afterwards.
+- **Demo and test accounts only,** unless I approve a specific account.
+- **Redacted evidence.** Tokens, cookies and personal data are removed from logs and screenshots before they are saved or shared.
+- **No credentials in the repo.** They stay in environment variables or files that git ignores.
 
 ## Tech
 
-Claude Code plugin format · Model Context Protocol (MCP) · Python scripts · Playwright · Jira and Xray · Markdown and JSON skill definitions
+Claude Code skills and hooks · Model Context Protocol (MCP) · Playwright · Python and Node.js scripts · Jira and Xray · PostgreSQL, MongoDB, MySQL and Elasticsearch · ffmpeg · Android emulator (adb)
 
 ---
 
